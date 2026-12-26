@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Standardise files with files in sous-chefs/repo-management
 Standardise files with files in sous-chefs/repo-management
 
+## [2.6.0](https://github.com/sous-chefs/ruby_build/compare/v2.5.13...v2.6.0) (2026-12-26)
+
+
+### Features
+
+* configure ruby-build source and installation locations ([#205](https://github.com/sous-chefs/ruby_build/issues/205)) ([38af705](https://github.com/sous-chefs/ruby_build/commit/38af70517f89fc1746022b267b327a93087246d0))
+
 ## [2.5.13](https://github.com/sous-chefs/ruby_build/compare/v2.5.12...v2.5.13) (2026-08-16)
 
 
