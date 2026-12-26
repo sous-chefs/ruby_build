@@ -1,9 +1,16 @@
+require 'shellwords'
+
 include Chef::Rbenv::MacOs
 
 # for compatibility with earlier incarnations
 # of this resource
 #
 provides :ruby_build_ruby
+
+property :builder_path, String, default: '/usr/local/bin/ruby-build', regex: %r{\A/}
+property :patch_cookbook, String
+property :manage_dependencies, [true, false], default: true
+property :build_timeout, Integer, callbacks: { 'must be positive' => ->(value) { value > 0 } }
 
 property :definition, String,
   name_property: true,
@@ -44,12 +51,14 @@ action :install do
   Chef::Log.fatal('JRuby is not a supported definition') \
     if new_resource.definition.include? 'jruby'
 
-  if platform_family?('mac_os_x') && Chef::VERSION < '16'
-    Array(package_deps).each do |pkg|
-      package pkg
+  if new_resource.manage_dependencies
+    if platform_family?('mac_os_x') && Chef::VERSION < '16'
+      Array(package_deps).each do |pkg|
+        package pkg
+      end
+    else
+      package package_deps
     end
-  else
-    package package_deps
   end
 
   installation_path = if new_resource.version_prefix
@@ -65,31 +74,32 @@ action :install do
           new_resource.environment
         end
 
-  ruby_build_cmd = [
-    '/usr/local/bin/ruby-build',
-    new_resource.definition,
-    installation_path,
-  ].join(' ')
-
-  ruby_build_cmd += ' --verbose' if new_resource.verbose
+  args = [new_resource.builder_path]
+  args << '--verbose' if new_resource.verbose
+  args << '--patch' if new_resource.patch
+  args.push(new_resource.definition, installation_path)
+  ruby_build_cmd = Shellwords.join(args)
 
   if new_resource.patch
-    patch_path = "#{Chef::Config[:file_cache_path]}/#{new_resource.patch}"
-    ruby_build_cmd += %( --patch < "#{patch_path}" )
+    patch_path = ::File.join(Chef::Config[:file_cache_path], new_resource.patch)
+    ruby_build_cmd += " < #{Shellwords.escape(patch_path)}"
 
     cookbook_file patch_path do
       source new_resource.patch
+      cookbook new_resource.patch_cookbook if new_resource.patch_cookbook
     end
   end
 
+  installed_ruby = ::File.join(installation_path, 'bin', 'ruby')
   bash "ruby-build #{new_resource.definition}" do
     code ruby_build_cmd
+    timeout new_resource.build_timeout if new_resource.build_timeout
     environment env
     user new_resource.user
     group new_resource.group
     not_if do
-      ::Dir.exist?("#{installation_path}/bin") &&
-        new_resource.definition == `#{installation_path}/bin/ruby -e 'print RUBY_VERSION'`
+      ::File.executable?(installed_ruby) &&
+        new_resource.definition == shell_out(installed_ruby, '-e', 'print RUBY_VERSION').stdout
     end
     live_stream true
     action :run
